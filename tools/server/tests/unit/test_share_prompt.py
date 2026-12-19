@@ -121,7 +121,8 @@ def test_share_prompt():
         assert res[i]["content"] == reference(prompts[i])
 
 
-def test_share_checkpoint():
+@pytest.mark.parametrize("spec_type", [None, "draft-mtp"])
+def test_share_checkpoint(spec_type):
     global server
     log_path = server.log_path
     server = ServerPreset.small_test()
@@ -131,6 +132,7 @@ def test_share_checkpoint():
     server.no_mmproj = True
     server.n_ubatch = 128
     server.temperature = 0.0
+    server.spec_type = spec_type
     server.start()
 
     prompt = make_prompt(3, n_same=400)
@@ -149,6 +151,37 @@ def test_share_checkpoint():
     assert res["timings"]["cache_n"] == len(prompt) - server.n_ubatch - 4
     ref = completion(branch, id_slot=1, n_predict=8, return_tokens=True, cache_prompt=False)
     assert res["tokens"] == ref["tokens"]
+
+
+def test_share_prompt_mtp():
+    # draft-mtp gives the target a recurrent state with a bounded rollback (RS)
+    global server
+    log_path = server.log_path
+    server = ServerPreset.small_test()
+    server.log_path = log_path
+    server.debug = True
+    server.kv_unified = True
+    server.no_mmproj = True
+    server.n_slots = 3
+    server.n_predict = 16
+    server.temperature = 0.0
+    server.spec_type = "draft-mtp"
+    server.start()
+    log = LogReader(server.log_path)
+
+    prompts = [make_prompt(3), make_prompt(5), make_prompt(7)]
+    res = completions(prompts, return_tokens=True)
+
+    content = log.wait_for_tag(TAG_COPY, count=2)
+    assert "prompt sharing between slots is enabled" in content
+    for i in range(1, 3):
+        assert res[i]["timings"]["cache_n"] == N_SAME
+        assert res[i]["timings"]["prompt_n"] == N_OWN
+
+    assert any(r["timings"]["draft_n"] > 0 for r in res)
+    for i in range(3):
+        ref = completion(prompts[i], cache_prompt=False, return_tokens=True)
+        assert res[i]["tokens"] == ref["tokens"]
 
 
 def test_no_share():

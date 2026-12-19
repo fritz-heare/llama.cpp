@@ -1658,9 +1658,10 @@ private:
             };
             share_prompt_exact = is_exact(ctx_tgt_seq_rm_type) || (ctx_dft && is_exact(ctx_dft_seq_rm_type));
 
-            // TODO: test the memory with a bounded rollback (RS), then enable it
+            // RS is shared like FULL: the copy is exact, and a slot rolls back only cells it owns after its own decode
             const auto is_supported = [](common_context_seq_rm_type type) {
-                return type == COMMON_CONTEXT_SEQ_RM_TYPE_PART || type == COMMON_CONTEXT_SEQ_RM_TYPE_FULL;
+                return type == COMMON_CONTEXT_SEQ_RM_TYPE_PART || type == COMMON_CONTEXT_SEQ_RM_TYPE_FULL ||
+                       type == COMMON_CONTEXT_SEQ_RM_TYPE_RS;
             };
 
             const char * reason = nullptr;
